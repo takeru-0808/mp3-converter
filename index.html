@@ -9,6 +9,9 @@ body{font-family:system-ui,sans-serif;max-width:520px;margin:0 auto;padding:24px
 input,select,button,a.dl{font-size:16px;margin:6px 0;max-width:100%}
 button{padding:8px 24px}
 progress{width:100%}
+video,audio{display:block;width:100%;margin:6px 0}
+video{max-height:300px}
+[hidden]{display:none!important}
 small{color:#666}
 </style>
 </head>
@@ -16,7 +19,8 @@ small{color:#666}
 <h1>動画→MP3変換</h1>
 <p>手元の動画ファイルから音声を取り出します。ファイルはどこにも送信されず、この端末内で変換します。<br>
 <small>自分で作った動画や、利用を許可された素材に使ってください。</small></p>
-<p><input type="file" id="file" accept="video/*,audio/*"></p>
+<p><input type="file" id="file" accept="video/*,audio/*"> <button id="clear" type="button" hidden>選択を取り消す</button></p>
+<video id="preview" controls playsinline hidden></video>
 <p>音質 <select id="rate"><option value="128k">128kbps</option><option value="192k" selected>192kbps</option><option value="320k">320kbps</option></select></p>
 <button id="go">変換する</button>
 <progress id="bar" max="1" value="0" hidden></progress>
@@ -29,7 +33,37 @@ import { toBlobURL, fetchFile } from './lib/util/index.js';
 const CORE = 'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/esm';
 const $ = id => document.getElementById(id);
 const say = t => $('status').textContent = t;
-let ffmpeg, url;
+let ffmpeg, url, srcUrl;
+
+// 変換結果と、選択中ファイルのプレビューを消す
+function reset() {
+  if (url) URL.revokeObjectURL(url);
+  if (srcUrl) URL.revokeObjectURL(srcUrl);
+  url = srcUrl = null;
+  $('out').textContent = '';
+  const v = $('preview');
+  v.pause();
+  v.removeAttribute('src');
+  v.load();
+  v.hidden = true;
+  $('clear').hidden = true;
+  say('');
+}
+
+$('file').onchange = () => {
+  reset();
+  const file = $('file').files[0];
+  if (!file) return;
+  srcUrl = URL.createObjectURL(file);
+  $('preview').src = srcUrl;
+  $('preview').hidden = false;
+  $('clear').hidden = false;
+};
+
+$('clear').onclick = () => {
+  $('file').value = '';
+  reset();
+};
 
 async function load() {
   if (ffmpeg) return;
@@ -46,7 +80,7 @@ async function load() {
 $('go').onclick = async () => {
   const file = $('file').files[0];
   if (!file) return say('先にファイルを選んでください。');
-  $('go').disabled = true;
+  $('go').disabled = $('file').disabled = $('clear').disabled = true;
   $('out').textContent = '';
   const input = 'input' + (file.name.match(/\.\w+$/)?.[0] ?? '');
   try {
@@ -64,7 +98,8 @@ $('go').onclick = async () => {
       href: url, className: 'dl', textContent: 'MP3を保存',
       download: file.name.replace(/\.[^.]+$/, '') + '.mp3',
     });
-    $('out').append(a);
+    const player = Object.assign(document.createElement('audio'), { controls: true, src: url });
+    $('out').append(player, a);
     say('完了しました。');
   } catch (e) {
     console.error(e);
@@ -73,7 +108,7 @@ $('go').onclick = async () => {
     await ffmpeg?.deleteFile(input).catch(() => {});
     await ffmpeg?.deleteFile('out.mp3').catch(() => {});
     $('bar').hidden = true;
-    $('go').disabled = false;
+    $('go').disabled = $('file').disabled = $('clear').disabled = false;
   }
 };
 </script>
