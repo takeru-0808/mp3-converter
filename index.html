@@ -19,6 +19,7 @@ small{color:#666}
 <h1>動画→MP3変換</h1>
 <p>手元の動画ファイルから音声を取り出します。ファイルはどこにも送信されず、この端末内で変換します。<br>
 <small>自分で作った動画や、利用を許可された素材に使ってください。</small></p>
+<p><small>バージョン 3（<a href="lib/LICENSE-ffmpeg-wasm.txt">ライセンス</a>）</small></p>
 <p><input type="file" id="file" accept="video/*,audio/*"> <button id="clear" type="button" hidden>選択を取り消す</button></p>
 <video id="preview" controls playsinline hidden></video>
 <p>音質 <select id="rate"><option value="128k">128kbps</option><option value="192k" selected>192kbps</option><option value="320k">320kbps</option></select></p>
@@ -80,6 +81,7 @@ async function load() {
 $('go').onclick = async () => {
   const file = $('file').files[0];
   if (!file) return say('先にファイルを選んでください。');
+  if (location.protocol === 'file:') return say('パソコンで直接開いた状態では変換できません。公開したURLから開いてください。');
   $('go').disabled = $('file').disabled = $('clear').disabled = true;
   $('out').textContent = '';
   const input = 'input' + (file.name.match(/\.\w+$/)?.[0] ?? '');
