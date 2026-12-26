@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>動画→MP3変換</title>
+<style>
+body{font-family:system-ui,sans-serif;max-width:520px;margin:0 auto;padding:24px 16px;line-height:1.7}
+input,select,button,a.dl{font-size:16px;margin:6px 0;max-width:100%}
+button{padding:8px 24px}
+progress{width:100%}
+small{color:#666}
+</style>
+</head>
+<body>
+<h1>動画→MP3変換</h1>
+<p>手元の動画ファイルから音声を取り出します。ファイルはどこにも送信されず、この端末内で変換します。<br>
+<small>自分で作った動画や、利用を許可された素材に使ってください。</small></p>
+<p><input type="file" id="file" accept="video/*,audio/*"></p>
+<p>音質 <select id="rate"><option value="128k">128kbps</option><option value="192k" selected>192kbps</option><option value="320k">320kbps</option></select></p>
+<button id="go">変換する</button>
+<progress id="bar" max="1" value="0" hidden></progress>
+<p id="status" role="status"></p>
+<p id="out"></p>
+<script type="module">
+import { FFmpeg } from './lib/ffmpeg/index.js';
+import { toBlobURL, fetchFile } from './lib/util/index.js';
+
+const CORE = 'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/esm';
+const $ = id => document.getElementById(id);
+const say = t => $('status').textContent = t;
+let ffmpeg, url;
+
+async function load() {
+  if (ffmpeg) return;
+  say('準備中…(初回は約30MBを読み込みます)');
+  const f = new FFmpeg();
+  f.on('progress', ({ progress }) => $('bar').value = Math.min(Math.max(progress, 0), 1));
+  await f.load({
+    coreURL: await toBlobURL(`${CORE}/ffmpeg-core.js`, 'text/javascript'),
+    wasmURL: await toBlobURL(`${CORE}/ffmpeg-core.wasm`, 'application/wasm'),
+  });
+  ffmpeg = f;
+}
+
+$('go').onclick = async () => {
+  const file = $('file').files[0];
+  if (!file) return say('先にファイルを選んでください。');
+  $('go').disabled = true;
+  $('out').textContent = '';
+  const input = 'input' + (file.name.match(/\.\w+$/)?.[0] ?? '');
+  try {
+    await load();
+    say('変換中…');
+    $('bar').hidden = false;
+    $('bar').value = 0;
+    await ffmpeg.writeFile(input, await fetchFile(file));
+    const code = await ffmpeg.exec(['-i', input, '-vn', '-c:a', 'libmp3lame', '-b:a', $('rate').value, 'out.mp3']);
+    if (code !== 0) throw new Error('ffmpeg ' + code);
+    const data = await ffmpeg.readFile('out.mp3');
+    if (url) URL.revokeObjectURL(url);
+    url = URL.createObjectURL(new Blob([data], { type: 'audio/mpeg' }));
+    const a = Object.assign(document.createElement('a'), {
+      href: url, className: 'dl', textContent: 'MP3を保存',
+      download: file.name.replace(/\.[^.]+$/, '') + '.mp3',
+    });
+    $('out').append(a);
+    say('完了しました。');
+  } catch (e) {
+    console.error(e);
+    say('変換できませんでした。音声のない動画、大きすぎるファイル、通信エラーなどが考えられます。');
+  } finally {
+    await ffmpeg?.deleteFile(input).catch(() => {});
+    await ffmpeg?.deleteFile('out.mp3').catch(() => {});
+    $('bar').hidden = true;
+    $('go').disabled = false;
+  }
+};
+</script>
+</body>
+</html>
